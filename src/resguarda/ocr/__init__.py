@@ -15,4 +15,4 @@ def get_engine(name: str, device: str | None = None) -> OCREngine:
     raise ValueError(f"Motor desconocido: {name}. Opciones: {', '.join(ENGINES)}")
 
 
-__all__ = ["Box", "OCREngine", "OCRResult", "Word", "TesseractEngine", "get_engine", "ENGINES"]
+__all__ = ["ENGINES", "Box", "OCREngine", "OCRResult", "TesseractEngine", "Word", "get_engine"]

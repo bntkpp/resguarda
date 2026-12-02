@@ -56,6 +56,11 @@ class PaddleEngine:
         }
         if device:
             kwargs["device"] = device  # "cpu" o "gpu:0"
+        if not device or device.startswith("cpu"):
+            # Paddle 3.x tiene un bug con oneDNN en CPU ("ConvertPirAttribute2
+            # RuntimeAttribute not support ArrayAttribute"). Lo apagamos: es un
+            # poco más lento pero funciona.
+            kwargs["enable_mkldnn"] = False
         if lang:
             kwargs["lang"] = lang
         self._ocr = PaddleOCR(**kwargs)
