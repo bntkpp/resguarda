@@ -1,0 +1,22 @@
+# Entorno virtual y cachés de Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# Datos generados: se recrean con benchmark/generate_documents.py
+data/
+out/
+
+# Editores y sistema operativo
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Secretos (por si en el futuro usamos API keys)
+.env
