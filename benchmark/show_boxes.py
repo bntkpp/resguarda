@@ -16,7 +16,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from resguarda.ocr import get_engine  # noqa: E402
+from resguarda.ocr import get_engine
 
 
 def main(entrada: str, salida: str, motor: str = "tesseract") -> None:
