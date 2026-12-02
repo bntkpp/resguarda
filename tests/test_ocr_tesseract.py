@@ -6,10 +6,10 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmark"))
-from eval_ocr import cer  # noqa: E402
-from generate_documents import PLANTILLAS, dv_rut, persona, render  # noqa: E402
+from eval_ocr import cer
+from generate_documents import PLANTILLAS, dv_rut, persona, render
 
-from resguarda.ocr import TesseractEngine  # noqa: E402
+from resguarda.ocr import TesseractEngine
 
 
 @pytest.mark.parametrize("numero, esperado", [(12345678, "5"), (11111111, "1"), (5126663, "3")])

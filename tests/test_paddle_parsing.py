@@ -18,11 +18,12 @@ def test_split_line_into_words_reparte_el_ancho():
 
 def test_paddle_engine_con_respuesta_simulada(monkeypatch):
     class FakeResult:
-        json = {"res": {
-            "rec_texts": ["segundo renglón", "Primer", "renglón"],
-            "rec_scores": [0.9, 0.95, 0.97],
-            "rec_boxes": np.array([[50, 100, 300, 130], [50, 12, 150, 38], [170, 10, 300, 40]], dtype=np.int16),
-        }}
+        def __init__(self):
+            self.json = {"res": {
+                "rec_texts": ["segundo renglón", "Primer", "renglón"],
+                "rec_scores": [0.9, 0.95, 0.97],
+                "rec_boxes": np.array([[50, 100, 300, 130], [50, 12, 150, 38], [170, 10, 300, 40]], dtype=np.int16),
+            }}
 
     class FakePaddleOCR:
         def __init__(self, **kwargs):
