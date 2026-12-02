@@ -1,6 +1,6 @@
 # resguarda
 
-![CI](https://github.com/TU_USUARIO/resguarda/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/bntkpp/resguarda/actions/workflows/ci.yml/badge.svg)
 
 Anonimización de datos personales chilenos (RUT, nombres, teléfonos, correos, direcciones) en documentos escaneados y texto, antes de enviarlos a un LLM.
 
