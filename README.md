@@ -10,11 +10,31 @@
 
 Anonimización de datos personales chilenos (RUT, nombres, teléfonos, correos, direcciones) en documentos escaneados y texto, antes de enviarlos a un LLM.
 
-> Estado: en desarrollo. Hoy incluye la capa de OCR (Tesseract y PaddleOCR) y un benchmark con documentos sintéticos. Ver la hoja de ruta más abajo.
+> Estado: en desarrollo. Hoy lee documentos (Tesseract y PaddleOCR) y encuentra RUT, teléfonos y correos. Todavía no los tapa. Ver la hoja de ruta más abajo.
 
 ## Primer hallazgo
 
-Tesseract lee bien el texto general (CER bajo 1% en documentos limpios), pero **no reconoce el @ en ningún correo**: lo lee como O, Q o GO. Un detector de correos que exija el @ no encontraría ninguno. Por eso los detectores de la próxima etapa deben tolerar errores típicos del OCR.
+Tesseract lee bien el texto general (CER bajo 1% en documentos limpios), pero **no reconoce el @ en ningún correo**: lo lee como Q, (O, GY4 y otras combinaciones. Un detector de correos que exija el @ no encuentra ninguno. Por eso los detectores toleran errores típicos del OCR.
+
+## Resultados
+
+Datos personales encontrados completos en 72 imágenes: 24 documentos sintéticos, cada uno con 3 calidades de escaneo. La búsqueda estricta son expresiones regulares que no toleran errores del OCR.
+
+| Dato | Tesseract, búsqueda estricta | Tesseract, resguarda | PaddleOCR, búsqueda estricta | PaddleOCR, resguarda |
+|---|---|---|---|---|
+| RUT | 67/96 | **96/96** | 68/96 | **96/96** |
+| Teléfono | 33/120 | **119/120** | 36/120 | **119/120** |
+| Correo | 0/72 | **63/72** | 70/72 | **70/72** |
+| **Total** | 100/288 | **278/288** | 174/288 | **285/288** |
+
+Un dato que el OCR no pudo leer cuenta como no encontrado, porque una persona que mire la imagen quizás sí lo lea.
+
+**Lo que se marca por error:** entre 5 y 6 de cada 32 folios de 8 o 9 dígitos, porque tienen el largo de un RUT o de un celular, y 1 de cada 16 órdenes de compra. No se marcó ningún monto, fecha ni número de tarjeta, y solo una página web en todas las lecturas.
+
+**Límites:**
+- Los documentos son sintéticos. Con escaneos reales el resultado puede ser peor.
+- Parte de la mejora viene de aceptar más formatos, como `9 1451 4170`, que la búsqueda estricta no conoce.
+- PaddleOCR lee mejor los correos, pero en CPU tarda unos 20 segundos por imagen. Tesseract tarda menos de 1.
 
 ## Instalación
 
@@ -38,6 +58,16 @@ python benchmark/generate_documents.py --n 20 --out data/docs   # 20 documentos 
 python benchmark/eval_ocr.py --docs data/docs                  # CER y datos personales bien leídos
 python benchmark/show_boxes.py data/docs/doc000_fuerte.png out/cajas.png
 ```
+
+Para repetir la tabla de resultados:
+
+```bash
+python benchmark/generate_documents.py --variado --n 24 --out data/variados
+python benchmark/eval_detection.py --docs data/variados
+python benchmark/eval_detection.py --docs data/variados --engine paddleocr --device cpu   # requiere PaddleOCR
+```
+
+Las lecturas del OCR quedan guardadas junto a los documentos, así que repetir la medición toma segundos. Con `--releer` se hacen de nuevo.
 
 ## Segundo motor: PaddleOCR (Windows)
 
@@ -79,8 +109,11 @@ python -m pytest -q
 src/resguarda/ocr/base.py        contrato común: palabras + cajas + confianza
 src/resguarda/ocr/tesseract.py   motor Tesseract
 src/resguarda/ocr/paddle.py      motor PaddleOCR (opcional)
+src/resguarda/entities.py        contrato común: tipo de dato, posición y puntaje
+src/resguarda/detectors/         detectores de RUT, teléfono y correo
 benchmark/generate_documents.py  documentos sintéticos con ruido de escaneo
 benchmark/eval_ocr.py            medición de CER y de datos personales leídos
+benchmark/eval_detection.py      medición del sistema completo: OCR + detectores
 benchmark/show_boxes.py          dibuja las cajas que detectó el OCR
 tests/                           pruebas automáticas
 ```
@@ -89,7 +122,8 @@ tests/                           pruebas automáticas
 
 - [x] OCR con Tesseract y benchmark de CER
 - [x] PaddleOCR como segundo motor
-- [ ] Detectores de RUT, teléfono, correo y tarjeta, tolerantes a errores de OCR
+- [x] Detectores de RUT, teléfono y correo, tolerantes a errores de OCR
+- [ ] Detector de tarjetas
 - [ ] NER en español para nombres y direcciones
 - [ ] Sustitutos realistas, restauración y tachado visual sobre la imagen
 - [ ] Benchmark completo y publicación en PyPI

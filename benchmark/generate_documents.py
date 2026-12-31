@@ -8,6 +8,7 @@ Todos los datos son inventados. Nunca usamos documentos reales.
 
 Uso:
     python benchmark/generate_documents.py --n 20 --out data/docs
+    python benchmark/generate_documents.py --variado --n 24 --out data/variados
 """
 
 from __future__ import annotations
@@ -16,9 +17,14 @@ import argparse
 import io
 import json
 import random
+import string
+import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from resguarda.detectors.rules.rut import dv_rut
 
 FUENTES = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",  # Linux
@@ -32,16 +38,6 @@ APELLIDOS = ["González", "Muñoz", "Rojas", "Díaz", "Pérez", "Soto", "Contrer
 CALLES = ["Av. Providencia", "Calle Los Aromos", "Pasaje El Roble", "Av. Libertador B. O'Higgins", "Calle Ñuble"]
 COMUNAS = ["Ñuñoa", "Providencia", "Maipú", "Valparaíso", "Concepción", "La Florida"]
 DOMINIOS = ["gmail.com", "correo.cl", "empresa.cl", "outlook.com"]
-
-
-def dv_rut(numero: int) -> str:
-    """Dígito verificador del RUT (algoritmo módulo 11)."""
-    total, factor = 0, 2
-    for d in reversed(str(numero)):
-        total += int(d) * factor
-        factor = 2 if factor == 7 else factor + 1
-    resto = 11 - total % 11
-    return {11: "0", 10: "K"}.get(resto, str(resto))
 
 
 def rut_falso(rng: random.Random) -> str:
@@ -94,6 +90,118 @@ PLANTILLAS = [
 ]
 
 
+# Documentos variados: más formatos y "trampas", números y textos que parecen
+# datos personales pero no lo son. Los usa eval_detection.py.
+DATOS_VARIADOS = {"RUT": "RUT", "PHONE": "PHONE", "FIJO": "PHONE", "EMAIL": "EMAIL"}
+TRAMPAS = ("FOLIO", "MONTO", "FECHA", "ORDEN", "TARJETA", "WEB")
+USUARIOS = ["{n}.{a}", "{i}{a}", "{n}_{a}", "{n}-{a}", "{i}.{a}", "{a}{d}", "ventas", "contacto"]
+DOMINIOS_VARIADOS = [
+    "gmail.com", "hotmail.com", "yahoo.es", "icloud.com", "pesqueraaustral.cl", "liceolosalerces.cl",
+    "sol-naciente.com", "vinedosdelmaule.cl", "clinicasur.cl", "constructora-lira.cl",
+]
+WEBS = ["www.clinicasur.cl", "www.pagosenlinea.cl", "tiendalira.cl/contacto", "MercadoAustral.cl", "sol-naciente.com"]
+
+PLANTILLAS_VARIADAS = [
+    [
+        "Boleta de honorarios N° {FOLIO}",
+        "Fecha: {FECHA}",
+        "",
+        "{PERSON}",
+        "{RUT}",
+        "{PHONE}",
+        "{EMAIL}",
+        "",
+        "Total a pagar: {MONTO}",
+        "Pague antes del {FECHA} en {WEB}",
+    ],
+    [
+        "Estimada {PERSON}:",
+        "",
+        "Su solicitud {FOLIO} fue recibida el {FECHA}.",
+        "Registramos el RUT {RUT} y el teléfono {FIJO}.",
+        "También puede llamarnos al {PHONE}",
+        "o escribir a {EMAIL}.",
+        "El monto aprobado es {MONTO}, según la orden {ORDEN}.",
+        "Más información en {WEB}.",
+    ],
+    [
+        "FACTURA {FOLIO}",
+        "",
+        "Cliente: {PERSON}, {RUT}",
+        "Contacto: {EMAIL}, {PHONE}",
+        "Representante: {PERSON}, RUN {RUT}",
+        "Pago con tarjeta {TARJETA}",
+        "Código de seguimiento {FOLIO}",
+        "Orden de compra {ORDEN} por {MONTO}",
+        "Fono: {FIJO}",
+    ],
+]
+
+
+def valor_variado(campo: str, rng: random.Random) -> str:
+    """Inventa un valor para un campo de las plantillas variadas."""
+    def cuatro() -> str:
+        return str(rng.randint(1000, 9999))
+
+    if campo == "PERSON":
+        return f"{rng.choice(NOMBRES)} {rng.choice(APELLIDOS)} {rng.choice(APELLIDOS)}"
+    if campo == "RUT":
+        rut = rut_falso(rng)
+        return rng.choice([rut, rut, rut.replace(".", ""), rut.replace(".", "").replace("-", "")])
+    if campo == "PHONE":
+        a, b = cuatro(), cuatro()
+        return rng.choice([f"+56 9 {a} {b}", f"+569{a}{b}", f"9 {a} {b}", f"9{a}{b}"])
+    if campo == "FIJO":
+        a, b = cuatro(), cuatro()
+        return rng.choice([f"+56 2 2{a[1:]} {b}", f"2 2{a[1:]} {b}", f"(32) 2{a[2:]} {b}"])
+    if campo == "EMAIL":
+        nombre, apellido = (rng.choice(x).lower() for x in (NOMBRES, APELLIDOS))
+        usuario = rng.choice(USUARIOS).format(n=nombre, a=apellido, i=nombre[0], d=rng.randint(10, 99))
+        for con, sin in zip("áéíóúñ", "aeioun"):
+            usuario = usuario.replace(con, sin)
+        return f"{usuario}@{rng.choice(DOMINIOS_VARIADOS)}"
+    if campo == "FOLIO":
+        return str(rng.randint(10_000_000, 999_999_999))  # 8 o 9 dígitos, como un RUT o un celular
+    if campo == "MONTO":
+        return f"${rng.randint(100_000, 99_999_999):,}".replace(",", ".")
+    if campo == "FECHA":
+        dia, mes = rng.randint(1, 28), rng.randint(1, 12)
+        return rng.choice([f"{dia:02d}-{mes:02d}-2026", f"{dia:02d}/{mes:02d}/2026", f"2026-{mes:02d}-{dia:02d}"])
+    if campo == "ORDEN":
+        return f"2026{rng.randint(1, 12):02d}{rng.randint(1, 28):02d}-{rng.randint(1, 9)}"
+    if campo == "TARJETA":
+        return " ".join(cuatro() for _ in range(4))
+    if campo == "WEB":
+        return rng.choice(WEBS)
+    raise ValueError(f"Campo desconocido: {campo}")
+
+
+def documento_variado(rng: random.Random, i: int) -> tuple[list[str], dict]:
+    """Rellena una plantilla variada y anota la posición de cada dato y de cada trampa."""
+    lineas: list[str] = []
+    datos: list[dict] = []
+    trampas: list[dict] = []
+    inicio = 0  # posición de la línea en el texto, que no incluye las líneas vacías
+    for plantilla in PLANTILLAS_VARIADAS[i % len(PLANTILLAS_VARIADAS)]:
+        linea = ""
+        for literal, campo, _, _ in string.Formatter().parse(plantilla):
+            linea += literal
+            if campo is None:
+                continue
+            valor = valor_variado(campo, rng)
+            start = inicio + len(linea)
+            ficha = {"type": DATOS_VARIADOS.get(campo, campo), "value": valor, "start": start, "end": start + len(valor)}
+            if campo in DATOS_VARIADOS:
+                datos.append(ficha)
+            elif campo in TRAMPAS:
+                trampas.append(ficha)
+            linea += valor
+        lineas.append(linea)
+        if linea:
+            inicio += len(linea) + 1
+    return lineas, {"text": "\n".join(x for x in lineas if x), "datos": datos, "trampas": trampas}
+
+
 def render(lineas: list[str], ancho: int = 1240, alto: int = 900) -> Image.Image:
     img = Image.new("L", (ancho, alto), 255)
     draw = ImageDraw.Draw(img)
@@ -131,19 +239,23 @@ def main() -> None:
     p.add_argument("--n", type=int, default=20)
     p.add_argument("--out", type=Path, default=Path("data/docs"))
     p.add_argument("--seed", type=int, default=7)
+    p.add_argument("--variado", action="store_true", help="más formatos y trampas, para eval_detection.py")
     args = p.parse_args()
 
     rng = random.Random(args.seed)
     args.out.mkdir(parents=True, exist_ok=True)
     for i in range(args.n):
-        datos = persona(rng)
-        lineas = [l.format(**datos) for l in PLANTILLAS[i % len(PLANTILLAS)]]
+        if args.variado:
+            lineas, gt = documento_variado(rng, i)
+        else:
+            datos = persona(rng)
+            lineas = [l.format(**datos) for l in PLANTILLAS[i % len(PLANTILLAS)]]
+            gt = {"text": "\n".join(l for l in lineas if l), "entities": datos}
         limpia = render(lineas)
         for nivel in ("limpio", "leve", "fuerte"):
             ensuciar(limpia, nivel, rng).save(args.out / f"doc{i:03d}_{nivel}.png")
-        texto = "\n".join(l for l in lineas if l)
         (args.out / f"doc{i:03d}.json").write_text(
-            json.dumps({"text": texto, "entities": datos}, ensure_ascii=False, indent=2),
+            json.dumps(gt, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
     print(f"{args.n} documentos x 3 niveles de ruido en {args.out}")
